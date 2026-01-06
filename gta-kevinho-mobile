@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>GTA KEVINHO MOBILE</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial', sans-serif; touch-action: none; -webkit-user-select: none; }
+        /* Menu de Mods Kevinhos USA PLAY */
+        #mod-menu {
+            position: absolute; top: 15%; right: 5%; width: 200px; max-height: 60vh;
+            background: rgba(0, 0, 0, 0.9); border: 3px solid gold; border-radius: 15px;
+            color: #fff; display: none; overflow-y: auto; z-index: 9999; padding: 10px;
+        }
+        .mod-btn { padding: 12px; border-bottom: 1px solid #333; font-size: 14px; color: gold; font-weight: bold; cursor: pointer; }
+        /* HUD */
+        #hud { position: absolute; top: 15px; left: 15px; color: #fff; z-index: 1000; pointer-events: none; }
+        .money { color: #2ecc71; font-size: 28px; font-weight: bold; text-shadow: 2px 2px #000; }
+        .bioma { color: cyan; font-size: 14px; font-weight: bold; }
+        /* Controlos Mobile Otimizados */
+        #controls-container { position: absolute; bottom: 30px; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; box-sizing: border-box; z-index: 10000; }
+        #joystick-base { width: 100px; height: 100px; background: rgba(255,255,255,0.06); border-radius: 50%; position: relative; border: 2px solid rgba(255,255,255,0.12); touch-action: none; }
+        #joystick-stick { width: 50px; height: 50px; background: gold; border-radius: 50%; position: absolute; top: 25px; left: 25px; transition: transform 0.05s linear; }
+        .btn-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .circle-btn { width: 65px; height: 65px; background: rgba(0,0,0,0.7); border: 2px solid #fff; border-radius: 50%; color: #fff; font-weight: bold; font-size: 10px; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; user-select: none; }
+        #btn-menu-toggle { position: absolute; top: 15px; right: 15px; width: 55px; height: 55px; background: gold; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: #000; z-index: 10000; box-shadow: 0 0 10px gold; cursor: pointer; }
+        #loading-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; color: gold; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20000; text-align: center; }
+        button { cursor: pointer; }
+    </style>
+</head>
+<body>
+<div id="loading-screen">
+    <h1>GTA KEVINHO 3D</h1>
+    <p>O JOGO DO MUNDO (VERSÃO MOBILE)</p>
+    <button id="play-btn" style="margin-top:20px; padding:15px 40px; background:gold; border:none; border-radius:10px; font-weight:bold; font-size:18px;">JOGAR AGORA</button>
+</div>
+
+<div id="btn-menu-toggle" onclick="toggleMenu()">MENU</div>
+
+<div id="mod-menu" aria-hidden="true">
+    <div style="text-align:center; font-weight:bold; color:gold; margin-bottom:10px;">KEVINHOS USA PLAY</div>
+    <div class="mod-btn" onclick="cheat('money')">DINHEIRO INFINITO</div>
+    <div class="mod-btn" onclick="cheat('car')">SPAWN FERRARI</div>
+    <div class="mod-btn" onclick="cheat('jump')">SUPER PULO</div>
+    <div class="mod-btn" onclick="cheat('god')">MODO DEUS</div>
+    <div class="mod-btn" onclick="cheat('tp')">IR PRO PARQUE</div>
+</div>
+
+<div id="hud">
+    <div class="money" id="money-display">$ 1.500.000</div>
+    <div class="bioma">BIOMA: RIO GRANDE DO SUL</div>
+</div>
+
+<div id="controls-container">
+    <div id="joystick-base" aria-label="Joystick">
+        <div id="joystick-stick"></div>
+    </div>
+    <div class="btn-actions">
+        <div class="circle-btn" style="background:red" onclick="acao('arma')">ARMA</div>
+        <div class="circle-btn" style="background:blue" onclick="acao('pular')">PULAR</div>
+        <div class="circle-btn" style="background:green" onclick="acao('entrar')">ENTRAR</div>
+        <div class="circle-btn" style="background:purple" onclick="acao('danca')">DANÇAR</div>
+    </div>
+</div>
+
+<script>
+let cena, cam, renderer, kevinho, trem, relogio;
+let direcao = { x: 0, z: 0 };
+let velY = 0, noChao = true;
+let lastBlink = 0, nextBlinkAt = 0, blinkTimeout = null;
+let activePointerId = null;
+
+document.getElementById('play-btn').addEventListener('click', iniciar);
+
+function iniciar() {
+    document.getElementById('loading-screen').style.display = 'none';
+    setup();
+    loop();
+}
+
+function setup() {
+    cena = new THREE.Scene();
+    cena.background = new THREE.Color(0x87ceeb);
+    cena.fog = new THREE.Fog(0x87ceeb, 40, 150);
+
+    cam = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    cam.position.set(0, 6, 12); // initial camera
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+    relogio = new THREE.Clock();
+
+    // lights
+    cena.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const luzSol = new THREE.DirectionalLight(0xffffff, 1);
+    luzSol.position.set(50, 50, 50);
+    luzSol.castShadow = true;
+    cena.add(luzSol);
+
+    // ground
+    const chaoGeo = new THREE.PlaneGeometry(1000, 1000);
+    const chaoMat = new THREE.MeshPhongMaterial({ color: 0x228b22 });
+    const chao = new THREE.Mesh(chaoGeo, chaoMat);
+    chao.rotation.x = -Math.PI / 2;
+    chao.receiveShadow = true;
+    cena.add(chao);
+
+    // pool
+    const piscina = new THREE.Mesh(new THREE.PlaneGeometry(40, 60), new THREE.MeshPhongMaterial({ color: 0x00ffff, transparent: true, opacity: 0.7 }));
+    piscina.rotation.x = -Math.PI / 2;
+    piscina.position.set(30, 0.1, 40);
+    cena.add(piscina);
+
+    // rail & train
+    const trilho = new THREE.Mesh(new THREE.PlaneGeometry(10, 1000), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+    trilho.rotation.x = -Math.PI / 2;
+    trilho.position.set(-50, 0.1, 0);
+    cena.add(trilho);
+
+    trem = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 30), new THREE.MeshPhongMaterial({ color: 0x111111 }));
+    trem.position.set(-50, 2.1, 0);
+    cena.add(trem);
+
+    // character (kevinho)
+    kevinho = new THREE.Group();
+    const corpo = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.5), new THREE.MeshPhongMaterial({ color: 0x333333 }));
+    corpo.position.y = 1;
+    corpo.castShadow = true;
+    kevinho.add(corpo);
+
+    const cabeca = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), new THREE.MeshPhongMaterial({ color: 0xffdbac }));
+    cabeca.position.y = 2.3;
+    cabeca.castShadow = true;
+    kevinho.add(cabeca);
+
+    // eyes
+    const olhoG = new THREE.BoxGeometry(0.15, 0.05, 0.1);
+    const olhoM = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    kevinho.olhoL = new THREE.Mesh(olhoG, olhoM); kevinho.olhoL.position.set(-0.2, 2.4, 0.36);
+    kevinho.olhoR = new THREE.Mesh(olhoG, olhoM); kevinho.olhoR.position.set(0.2, 2.4, 0.36);
+    kevinho.add(kevinho.olhoL, kevinho.olhoR);
+
+    // initial position on ground
+    kevinho.position.set(0, 0, 0);
+    cena.add(kevinho);
+
+    setupJoystick();
+    window.addEventListener('resize', onResize);
+    scheduleNextBlink();
+}
+
+function onResize() {
+    cam.aspect = window.innerWidth / window.innerHeight;
+    cam.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function setupJoystick() {
+    const stick = document.getElementById('joystick-stick');
+    const base = document.getElementById('joystick-base');
+
+    const BASE_SIZE = 100;
+    const STICK_RADIUS = 40;
+
+    function setStickTransform(x, y) {
+        stick.style.transform = `translate(${x}px, ${y}px)`;
+    }
+
+    function resetStick() {
+        setStickTransform(0, 0);
+        direcao.x = 0;
+        direcao.z = 0;
+    }
+
+    // pointer events for mouse and touch (handles both)
+    base.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        base.setPointerCapture(e.pointerId);
+        activePointerId = e.pointerId;
+        handleMove(e.clientX, e.clientY);
+    });
+
+    base.addEventListener('pointermove', (e) => {
+        if (activePointerId !== e.pointerId) return;
+        e.preventDefault();
+        handleMove(e.clientX, e.clientY);
+    });
+
+    base.addEventListener('pointerup', (e) => {
+        if (activePointerId !== e.pointerId) return;
+        base.releasePointerCapture(e.pointerId);
+        activePointerId = null;
+        resetStick();
+    });
+
+    base.addEventListener('pointercancel', (e) => {
+        if (activePointerId !== e.pointerId) return;
+        activePointerId = null;
+        resetStick();
+    });
+
+    function handleMove(clientX, clientY) {
+        const rect = base.getBoundingClientRect();
+        // center of base
+        const cx = rect.left + BASE_SIZE / 2;
+        const cy = rect.top + BASE_SIZE / 2;
+        const dx = clientX - cx;
+        const dy = clientY - cy;
+        const dist = Math.min(Math.sqrt(dx * dx + dy * dy), STICK_RADIUS);
+        const ang = Math.atan2(dy, dx);
+        const tx = Math.cos(ang) * dist;
+        const ty = Math.sin(ang) * dist;
+        setStickTransform(tx + 'px', ty + 'px');
+        // normalized direction from -1..1
+        direcao.x = Math.cos(ang) * (dist / STICK_RADIUS);
+        direcao.z = Math.sin(ang) * (dist / STICK_RADIUS);
+    }
+}
+
+function acao(tipo) {
+    if (tipo === 'pular' && noChao) { velY = 0.35; noChao = false; }
+    if (tipo === 'danca') { kevinho.rotation.y += Math.PI * 2; }
+    // other actions placeholder
+}
+
+function toggleMenu() {
+    const m = document.getElementById('mod-menu');
+    const isOpen = m.style.display === 'block';
+    m.style.display = isOpen ? 'none' : 'block';
+    m.setAttribute('aria-hidden', isOpen ? 'true' : 'false');
+}
+
+function cheat(tipo) {
+    if (tipo === 'money') document.getElementById('money-display').innerText = "$ 999.999.999";
+    if (tipo === 'tp') {
+        kevinho.position.set(30, 0.05, 40);
+        kevinho.position.y = 0;
+    }
+    // close menu after selecting cheat
+    document.getElementById('mod-menu').style.display = 'none';
+}
+
+function scheduleNextBlink() {
+    const now = performance.now();
+    // next blink 1.5s .. 6s
+    nextBlinkAt = now + (1500 + Math.random() * 4500);
+}
+
+function doBlink() {
+    // clear any existing blink timeout
+    if (blinkTimeout) {
+        clearTimeout(blinkTimeout);
+        blinkTimeout = null;
+    }
+    // close eyes
+    kevinho.olhoL.scale.y = 0.1; kevinho.olhoR.scale.y = 0.1;
+    // open after small delay
+    blinkTimeout = setTimeout(() => {
+        kevinho.olhoL.scale.y = 1; kevinho.olhoR.scale.y = 1;
+        scheduleNextBlink();
+        blinkTimeout = null;
+    }, 90);
+}
+
+function loop() {
+    requestAnimationFrame(loop);
+
+    // movement
+    kevinho.position.x += direcao.x * 0.3;
+    kevinho.position.z += direcao.z * 0.3;
+
+    // update rotation only when moving significantly
+    if (Math.abs(direcao.x) > 0.07 || Math.abs(direcao.z) > 0.07) {
+        kevinho.rotation.y = -Math.atan2(direcao.z, direcao.x) + Math.PI / 2;
+    }
+
+    // jump/gravity
+    if (!noChao) {
+        kevinho.position.y += velY;
+        velY -= 0.015; // gravity
+        if (kevinho.position.y <= 0) {
+            kevinho.position.y = 0;
+            noChao = true;
+            velY = 0;
+        }
+    }
+
+    // move train and wrap using modulo to avoid large numbers
+    trem.position.z = (trem.position.z + 1.5) % 1000;
+    if (trem.position.z > 500) trem.position.z -= 1000;
+    // simple eye blink scheduling (deterministic)
+    const now = performance.now();
+    if (now >= nextBlinkAt && !blinkTimeout) {
+        doBlink();
+    }
+
+    // camera follows
+    const targetCam = new THREE.Vector3(kevinho.position.x, kevinho.position.y + 5, kevinho.position.z + 12);
+    cam.position.lerp(targetCam, 0.1);
+    cam.lookAt(kevinho.position);
+
+    renderer.render(cena, cam);
+}
+</script>
+</body>
+</html>
